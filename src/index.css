@@ -135,19 +135,48 @@ body {
   }
 }
 
-/* Cetak sertifikat: sembunyikan seluruh halaman kecuali kartu sertifikat */
+/* Cetak sertifikat PKL (Laporan.jsx -- CertificateCard).
+   Pendekatan LAMA pakai `visibility: hidden` di `body *` lalu `visibility:
+   visible` khusus #certificate-print. Itu BUG: elemen visibility:hidden tetap
+   makan ruang layout (beda dgn display:none), jadi semua konten dashboard yg
+   "disembunyikan" di atasnya (sidebar, tabel, dst.) tetap mendorong posisi
+   sertifikat ke bawah halaman cetak -- plus #certificate-print saat itu masih
+   jadi keturunan Modal yg fixed/flex-center/max-h-[90vh], jadi position:
+   absolute-nya ikut mengacu ke konteks Modal itu (bukan ke halaman kertas),
+   makin memperparah "ngga center, kemelorot ke bawah" yg dilaporkan Fashich.
+   PERBAIKAN (5 Des 2026): Laporan.jsx sekarang me-render salinan KHUSUS cetak
+   lewat React Portal langsung ke <body> (id="certificate-print-output"),
+   lepas total dari Modal. Default-nya di-`display:none`; `@media print` di
+   bawah ini tinggal SEMBUNYIKAN SELURUH APP (`#root`) dan TAMPILKAN cuma
+   elemen portal itu -- dgn display:none (bukan visibility), jadi tidak ada
+   lagi elemen hidden yg ikut makan ruang/posisi. Hasilnya otomatis center &
+   menyesuaikan baik Portrait maupun Landscape yg dipilih user di dialog print
+   browser, karena tidak ada lagi width/posisi yg di-hardcode ke salah satu
+   orientasi. */
+#certificate-print-output {
+  display: none;
+}
+
 @media print {
-  body * {
-    visibility: hidden;
+  body > *:not(#certificate-print-output) {
+    display: none !important;
   }
-  #certificate-print,
-  #certificate-print * {
-    visibility: visible;
-  }
-  #certificate-print {
-    position: absolute;
-    top: 0;
-    left: 0;
+
+  #certificate-print-output {
+    display: block !important;
     width: 100%;
+  }
+
+  /* Paksa warna latar (gradasi medali emas, dekorasi pojok navy, dsb.) TETAP
+     ikut tercetak meskipun opsi "Background graphics" di dialog print browser
+     dalam keadaan TIDAK dicentang (ini default-nya browser, lihat screenshot
+     Fashich) -- sebelumnya inilah sebab medali "hilang" saat dicetak: gradasi
+     emas di baliknya didrop browser, menyisakan ikon putih polos di atas
+     kertas putih (jadi tidak terlihat sama sekali). */
+  #certificate-print-output,
+  #certificate-print-output * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color-adjust: exact;
   }
 }

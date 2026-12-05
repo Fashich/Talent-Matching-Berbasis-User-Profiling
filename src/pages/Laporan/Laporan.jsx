@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Printer, FileBarChart } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Award, Medal, Printer, FileBarChart } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { findById } from '../../utils/scope';
@@ -67,6 +68,126 @@ const hitungLamaPkl = (tanggalMulai, tanggalSelesai) => {
   if (hari > 0 || bulan === 0) parts.push(`${hari} hari`);
   return parts.join(' ');
 };
+
+// Kartu sertifikat -- diekstrak jadi komponen tersendiri karena dirender DUA
+// KALI: (1) di dalam Modal untuk pratinjau di layar, (2) lewat React Portal
+// langsung ke <body> KHUSUS saat cetak (lihat pemanggilan createPortal di
+// bawah). Alasan portal: sebelumnya window.print() ikut mewarisi posisi
+// fixed/flex-center/max-h-[90vh] dari Modal pembungkusnya, sehingga hasil
+// cetak sertifikat jadi tidak center & melorot ke bawah (bug dilaporkan
+// Fashich 5 Des 2026). Dengan portal, versi cetak sama sekali tidak lagi jadi
+// turunan Modal -- murni elemen mandiri yang mengalir normal di halaman
+// kertas, sehingga otomatis center & menyesuaikan baik dipilih Portrait
+// maupun Landscape di dialog print browser (lihat aturan @media print di
+// src/index.css, yang disederhanakan jadi "sembunyikan seluruh app, tampilkan
+// cuma #certificate-print-output").
+const CertificateCard = ({ certTarget, t, settings }) => (
+  <div
+    id="certificate-print"
+    className="relative overflow-hidden rounded-xl bg-white p-10 md:p-12 text-center border border-gray-200"
+  >
+    {/* Dekorasi pojok navy+emas, meniru template Canva -- murni CSS/SVG,
+        tidak ada aset gambar dari Canva yang diunduh/dipakai. */}
+    <svg
+      className="pointer-events-none absolute top-0 right-0 w-36 h-36 md:w-48 md:h-48 z-0"
+      viewBox="0 0 200 200"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path d="M200,0 L200,135 L65,0 Z" fill="#0f2747" />
+      <path d="M200,0 L200,95 L105,0 Z" fill="none" stroke="#c9a449" strokeWidth="3" />
+    </svg>
+    <svg
+      className="pointer-events-none absolute bottom-0 left-0 w-36 h-36 md:w-48 md:h-48 z-0"
+      viewBox="0 0 200 200"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path d="M0,200 L0,65 L135,200 Z" fill="#0f2747" />
+      <path d="M0,200 L0,105 L95,200 Z" fill="none" stroke="#c9a449" strokeWidth="3" />
+    </svg>
+
+    <div className="relative z-10">
+      <div className="flex items-center gap-2 text-left absolute top-0 left-0">
+        <img src="/logo-rajasa-192.png" alt="Logo SMKS Rajasa Surabaya" className="w-9 h-9 rounded shrink-0" />
+        <div className="leading-tight">
+          <p className="text-[10px] font-bold text-[#0f2747] uppercase tracking-wide">{settings.namaSekolah}</p>
+          <p className="text-[9px] text-gray-400">Surabaya</p>
+        </div>
+      </div>
+
+      <h2 className="text-3xl md:text-4xl font-extrabold tracking-wide text-[#0f2747] pt-2">
+        {t('laporan', 'certTitle')}
+      </h2>
+      <p className="text-[11px] font-medium tracking-wide text-[#b8893a] mt-1">
+        {t('laporan', 'certNumberPrefix')}: {generateNomorSertifikat(certTarget.p.id, certTarget.p.tanggalSelesai)}
+      </p>
+
+      <p className="text-sm text-gray-500 mt-6">{t('laporan', 'certGivenTo')}</p>
+      <h3
+        className="mt-1 text-4xl md:text-5xl text-[#1d3f72] leading-tight"
+        style={{ fontFamily: "'Great Vibes', cursive" }}
+      >
+        {certTarget.s?.nama}
+      </h3>
+      <div className="w-36 h-px bg-[#c9a449] mx-auto mt-1" />
+      <p className="text-xs text-gray-400 mt-1">NISN {certTarget.s?.nisn} · {certTarget.s?.kelas}</p>
+
+      <p className="text-sm text-gray-600 mt-5">{t('laporan', 'certProgramIntro')}</p>
+      <p className="text-base font-bold text-[#0f2747] uppercase tracking-wide mt-0.5">
+        {t('laporan', 'certProgramName')}
+      </p>
+
+      <p className="text-sm text-gray-600 mt-3 leading-relaxed max-w-md mx-auto">
+        {t('laporan', 'certAtCompany')}{' '}
+        <span className="font-semibold text-gray-800">{certTarget.c?.nama}</span>.{' '}
+        {t('laporan', 'certDuringInternship')}{' '}
+        <span className="font-semibold text-gray-800">
+          {certTarget.match ? `${certTarget.match.kategori} (${certTarget.match.total}%)` : '—'}
+        </span>
+        {hitungLamaPkl(certTarget.p.tanggalMulai, certTarget.p.tanggalSelesai) && (
+          <>
+            {' '}({t('laporan', 'certDurationPrefix')}{' '}
+            <span className="font-semibold text-gray-800">
+              {hitungLamaPkl(certTarget.p.tanggalMulai, certTarget.p.tanggalSelesai)}
+            </span>)
+          </>
+        )}. {t('laporan', 'certIssuedNote')}
+      </p>
+
+      {/* Medali -- diganti dari ikon Award (pita generik) jadi ikon Medal
+          (medali bulat asli) sesuai permintaan Fashich. `print-color-adjust`
+          dipaksa exact di CSS supaya gradasi emas di belakangnya TETAP ikut
+          tercetak meskipun opsi "Background graphics" di dialog print browser
+          dalam keadaan tidak dicentang (default) -- sebelumnya ini sebab
+          medali "hilang" saat dicetak: gradasi emasnya didrop browser,
+          menyisakan ikon putih polos di atas kertas putih (jadi tak terlihat). */}
+      <div className="mx-auto mt-6 w-14 h-14 rounded-full bg-gradient-to-b from-[#f2d27e] to-[#b8893a] flex items-center justify-center shadow-sm">
+        <Medal size={26} className="text-white" />
+      </div>
+
+      <p className="text-xs text-gray-400 mt-6">
+        {settings.alamatSekolah?.split(',').slice(-1)[0]?.trim()}, {certTarget.p.tanggalSelesai}
+      </p>
+
+      <div className="flex items-start justify-center gap-10 md:gap-16 mt-3 text-sm text-gray-700">
+        {PENANDATANGAN.map((sig) => (
+          <div key={sig.jabatan} className="w-36 md:w-44">
+            {sig.ttd ? (
+              <img src={sig.ttd} alt={`Tanda tangan ${sig.nama}`} className="h-14 w-auto mx-auto mb-1 select-none" draggable={false} />
+            ) : (
+              <div className="h-14" />
+            )}
+            <div className="border-t border-gray-300 pt-1">
+              <p className="font-semibold text-gray-800 text-xs">{sig.nama}</p>
+              <p className="text-[10px] text-gray-400">{sig.jabatan}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+);
 
 const Laporan = () => {
   const { siswa, perusahaan, penempatan, settings } = useData();
@@ -159,104 +280,7 @@ const Laporan = () => {
       <Modal open={!!certTarget} onClose={() => setCertTarget(null)} title={t('laporan', 'modalSertifikatTitle')} size="xl">
         {certTarget && (
           <div>
-            <div
-              id="certificate-print"
-              className="relative overflow-hidden rounded-xl bg-white p-10 md:p-12 text-center border border-gray-200"
-            >
-              {/* Dekorasi pojok navy+emas, meniru template Canva -- murni CSS/SVG,
-                  tidak ada aset gambar dari Canva yang diunduh/dipakai. */}
-              <svg
-                className="pointer-events-none absolute top-0 right-0 w-36 h-36 md:w-48 md:h-48 z-0"
-                viewBox="0 0 200 200"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path d="M200,0 L200,135 L65,0 Z" fill="#0f2747" />
-                <path d="M200,0 L200,95 L105,0 Z" fill="none" stroke="#c9a449" strokeWidth="3" />
-              </svg>
-              <svg
-                className="pointer-events-none absolute bottom-0 left-0 w-36 h-36 md:w-48 md:h-48 z-0"
-                viewBox="0 0 200 200"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path d="M0,200 L0,65 L135,200 Z" fill="#0f2747" />
-                <path d="M0,200 L0,105 L95,200 Z" fill="none" stroke="#c9a449" strokeWidth="3" />
-              </svg>
-
-              <div className="relative z-10">
-                <div className="flex items-center gap-2 text-left absolute top-0 left-0">
-                  <img src="/logo-rajasa-192.png" alt="Logo SMKS Rajasa Surabaya" className="w-9 h-9 rounded shrink-0" />
-                  <div className="leading-tight">
-                    <p className="text-[10px] font-bold text-[#0f2747] uppercase tracking-wide">{settings.namaSekolah}</p>
-                    <p className="text-[9px] text-gray-400">Surabaya</p>
-                  </div>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl font-extrabold tracking-wide text-[#0f2747] pt-2">
-                  {t('laporan', 'certTitle')}
-                </h2>
-                <p className="text-[11px] font-medium tracking-wide text-[#b8893a] mt-1">
-                  {t('laporan', 'certNumberPrefix')}: {generateNomorSertifikat(certTarget.p.id, certTarget.p.tanggalSelesai)}
-                </p>
-
-                <p className="text-sm text-gray-500 mt-6">{t('laporan', 'certGivenTo')}</p>
-                <h3
-                  className="mt-1 text-4xl md:text-5xl text-[#1d3f72] leading-tight"
-                  style={{ fontFamily: "'Great Vibes', cursive" }}
-                >
-                  {certTarget.s?.nama}
-                </h3>
-                <div className="w-36 h-px bg-[#c9a449] mx-auto mt-1" />
-                <p className="text-xs text-gray-400 mt-1">NISN {certTarget.s?.nisn} · {certTarget.s?.kelas}</p>
-
-                <p className="text-sm text-gray-600 mt-5">{t('laporan', 'certProgramIntro')}</p>
-                <p className="text-base font-bold text-[#0f2747] uppercase tracking-wide mt-0.5">
-                  {t('laporan', 'certProgramName')}
-                </p>
-
-                <p className="text-sm text-gray-600 mt-3 leading-relaxed max-w-md mx-auto">
-                  {t('laporan', 'certAtCompany')}{' '}
-                  <span className="font-semibold text-gray-800">{certTarget.c?.nama}</span>.{' '}
-                  {t('laporan', 'certDuringInternship')}{' '}
-                  <span className="font-semibold text-gray-800">
-                    {certTarget.match ? `${certTarget.match.kategori} (${certTarget.match.total}%)` : '—'}
-                  </span>
-                  {hitungLamaPkl(certTarget.p.tanggalMulai, certTarget.p.tanggalSelesai) && (
-                    <>
-                      {' '}({t('laporan', 'certDurationPrefix')}{' '}
-                      <span className="font-semibold text-gray-800">
-                        {hitungLamaPkl(certTarget.p.tanggalMulai, certTarget.p.tanggalSelesai)}
-                      </span>)
-                    </>
-                  )}. {t('laporan', 'certIssuedNote')}
-                </p>
-
-                <div className="mx-auto mt-6 w-14 h-14 rounded-full bg-gradient-to-b from-[#f2d27e] to-[#b8893a] flex items-center justify-center shadow-sm">
-                  <Award size={26} className="text-white" />
-                </div>
-
-                <p className="text-xs text-gray-400 mt-6">
-                  {settings.alamatSekolah?.split(',').slice(-1)[0]?.trim()}, {certTarget.p.tanggalSelesai}
-                </p>
-
-                <div className="flex items-start justify-center gap-10 md:gap-16 mt-3 text-sm text-gray-700">
-                  {PENANDATANGAN.map((sig) => (
-                    <div key={sig.jabatan} className="w-36 md:w-44">
-                      {sig.ttd ? (
-                        <img src={sig.ttd} alt={`Tanda tangan ${sig.nama}`} className="h-14 w-auto mx-auto mb-1 select-none" draggable={false} />
-                      ) : (
-                        <div className="h-14" />
-                      )}
-                      <div className="border-t border-gray-300 pt-1">
-                        <p className="font-semibold text-gray-800 text-xs">{sig.nama}</p>
-                        <p className="text-[10px] text-gray-400">{sig.jabatan}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <CertificateCard certTarget={certTarget} t={t} settings={settings} />
             <div className="flex justify-end gap-3 mt-6">
               <button onClick={() => setCertTarget(null)} className="px-4 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 transition">
                 {t('laporan', 'btnTutup')}
@@ -269,6 +293,18 @@ const Laporan = () => {
           </div>
         )}
       </Modal>
+
+      {/* Salinan KHUSUS cetak, di-portal langsung ke <body> -- lihat komentar
+          panjang di definisi CertificateCard di atas untuk alasannya. Tidak
+          pernah terlihat di layar (ditutup `display:none` secara default di
+          src/index.css), baru dimunculkan browser saat window.print()/dialog
+          print terbuka. */}
+      {certTarget && createPortal(
+        <div id="certificate-print-output">
+          <CertificateCard certTarget={certTarget} t={t} settings={settings} />
+        </div>,
+        document.body
+      )}
     </div>
   );
 };
