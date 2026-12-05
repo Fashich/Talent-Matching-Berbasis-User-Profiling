@@ -156,7 +156,7 @@ const Laporan = () => {
         )}
       </div>
 
-      <Modal open={!!certTarget} onClose={() => setCertTarget(null)} title={t('laporan', 'modalSertifikatTitle')} size="lg">
+      <Modal open={!!certTarget} onClose={() => setCertTarget(null)} title={t('laporan', 'modalSertifikatTitle')} size="xl">
         {certTarget && (
           <div>
             <div
