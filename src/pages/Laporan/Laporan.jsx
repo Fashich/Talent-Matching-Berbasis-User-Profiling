@@ -24,6 +24,34 @@ import EmptyState from '../../components/ui/EmptyState';
 // DataContext/Pengaturan.jsx tidak pernah dipakai di mana pun -- itu field
 // terpisah/informasi sekolah umum, bukan sumber tanggal sertifikat per siswa).
 // 1 bulan dihitung 30 hari (pembulatan umum dokumen administrasi PKL/magang).
+// Dua penandatangan tetap Sertifikat PKL, sesuai keputusan Fashich (5 Des 2026)
+// saat mengadaptasi desain template Canva "Sertifikat Kelulusan PKL Modern
+// Minimalis Biru Putih": template aslinya pakai label "Pimpinan Perusahaan" +
+// "Pembimbing PKL" yang dinamis per-penempatan (datanya sebenarnya SUDAH ada
+// di sistem: perusahaan.penanggungJawab & penempatan.guruPembimbing), TAPI
+// Fashich memilih 2 penandatangan TETAP (sama untuk semua sertifikat, mirip
+// pola settings.kepalaSekolah yang lama) -- bukan per-siswa/per-perusahaan.
+// TTD kedua (Fashich) sudah ada -- diambil dari tanda tangan yang ditempel
+// Fashich sendiri di dokumen Canva (bukan upload file biasa), di-screenshot
+// zoom lalu diproses dgn pola sama (background dihapus jadi transparan, warna
+// ink navy solid, upscale) -> public/ttd-pembimbing-pkl.png.
+const PENANDATANGAN = [
+  { nama: 'Wahyu Ika Kurniawan S.Kom.', jabatan: 'Kepala Jurusan TKJ', ttd: '/ttd-kepala-jurusan.png' },
+  { nama: 'Ahmad Fashich Azzuhri Ramadhani', jabatan: 'Project Management - Team EDUPKL', ttd: '/ttd-pembimbing-pkl.png' },
+];
+
+// Nomor sertifikat otomatis dari ID penempatan (bukan field tersendiri di DB --
+// skema ini belum punya kolom nomor_sertifikat) + bulan romawi & tahun dari
+// tanggal selesai, format meniru template Canva ("001/PKL/PFAJ/IX/2035").
+const BULAN_ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const generateNomorSertifikat = (placementId, tanggalSelesai) => {
+  const d = tanggalSelesai ? new Date(tanggalSelesai) : null;
+  const bulan = d && !Number.isNaN(d.getTime()) ? BULAN_ROMAWI[d.getMonth()] : '-';
+  const tahun = d && !Number.isNaN(d.getTime()) ? d.getFullYear() : '-';
+  const nomorUrut = String(placementId ?? 0).padStart(3, '0');
+  return `${nomorUrut}/PKL/EDUPKL/${bulan}/${tahun}`;
+};
+
 const hitungLamaPkl = (tanggalMulai, tanggalSelesai) => {
   if (!tanggalMulai || !tanggalSelesai) return null;
   const mulai = new Date(tanggalMulai);
@@ -131,34 +159,101 @@ const Laporan = () => {
       <Modal open={!!certTarget} onClose={() => setCertTarget(null)} title={t('laporan', 'modalSertifikatTitle')} size="lg">
         {certTarget && (
           <div>
-            <div id="certificate-print" className="border-4 border-double border-blue-200 rounded-xl p-10 text-center bg-gradient-to-b from-blue-50/40 to-white">
-              <Award size={40} className="mx-auto text-blue-500" />
-              <p className="text-xs tracking-[0.3em] text-gray-400 dark:text-slate-500 mt-4 uppercase">{t('laporan', 'certLabel')}</p>
-              <h2 className="text-2xl font-bold text-gray-800 dark:text-slate-100 mt-3">{certTarget.s?.nama}</h2>
-              <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">NISN {certTarget.s?.nisn} · {certTarget.s?.kelas}</p>
-              <p className="text-sm text-gray-600 dark:text-slate-400 mt-6 leading-relaxed max-w-md mx-auto">
-                {t('laporan', 'certCompletedPrefix')}{' '}
-                <span className="font-semibold text-gray-800 dark:text-slate-100">{certTarget.c?.nama}</span> {t('laporan', 'certPeriodLabel')}{' '}
-                <span className="font-semibold text-gray-800 dark:text-slate-100">{certTarget.p.tanggalMulai}</span> {t('common', 'sd')}{' '}
-                <span className="font-semibold text-gray-800 dark:text-slate-100">{certTarget.p.tanggalSelesai}</span>
-                {hitungLamaPkl(certTarget.p.tanggalMulai, certTarget.p.tanggalSelesai) && (
-                  <>
-                    {' '}({t('laporan', 'certDurationPrefix')}{' '}
-                    <span className="font-semibold text-gray-800 dark:text-slate-100">
-                      {hitungLamaPkl(certTarget.p.tanggalMulai, certTarget.p.tanggalSelesai)}
-                    </span>)
-                  </>
-                )}{' '}
-                {t('laporan', 'certSuitabilityLabel')}{' '}
-                <span className="font-semibold text-gray-800 dark:text-slate-100">
-                  {certTarget.match ? `${certTarget.match.kategori} (${certTarget.match.total}%)` : '—'}
-                </span>.
-              </p>
-              <div className="flex items-center justify-between mt-10 px-6 text-sm text-gray-600 dark:text-slate-400">
-                <div>
-                  <p>{settings.alamatSekolah?.split(',').slice(-1)[0]?.trim()}, {certTarget.p.tanggalSelesai}</p>
-                  <p className="mt-8 font-semibold text-gray-800 dark:text-slate-100">{settings.kepalaSekolah}</p>
-                  <p className="text-xs text-gray-400 dark:text-slate-500">{t('laporan', 'kepalaPrefix')} {settings.namaSekolah}</p>
+            <div
+              id="certificate-print"
+              className="relative overflow-hidden rounded-xl bg-white p-10 md:p-12 text-center border border-gray-200"
+            >
+              {/* Dekorasi pojok navy+emas, meniru template Canva -- murni CSS/SVG,
+                  tidak ada aset gambar dari Canva yang diunduh/dipakai. */}
+              <svg
+                className="pointer-events-none absolute top-0 right-0 w-36 h-36 md:w-48 md:h-48 z-0"
+                viewBox="0 0 200 200"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path d="M200,0 L200,135 L65,0 Z" fill="#0f2747" />
+                <path d="M200,0 L200,95 L105,0 Z" fill="none" stroke="#c9a449" strokeWidth="3" />
+              </svg>
+              <svg
+                className="pointer-events-none absolute bottom-0 left-0 w-36 h-36 md:w-48 md:h-48 z-0"
+                viewBox="0 0 200 200"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path d="M0,200 L0,65 L135,200 Z" fill="#0f2747" />
+                <path d="M0,200 L0,105 L95,200 Z" fill="none" stroke="#c9a449" strokeWidth="3" />
+              </svg>
+
+              <div className="relative z-10">
+                <div className="flex items-center gap-2 text-left absolute top-0 left-0">
+                  <img src="/logo-rajasa-192.png" alt="Logo SMKS Rajasa Surabaya" className="w-9 h-9 rounded shrink-0" />
+                  <div className="leading-tight">
+                    <p className="text-[10px] font-bold text-[#0f2747] uppercase tracking-wide">{settings.namaSekolah}</p>
+                    <p className="text-[9px] text-gray-400">Surabaya</p>
+                  </div>
+                </div>
+
+                <h2 className="text-3xl md:text-4xl font-extrabold tracking-wide text-[#0f2747] pt-2">
+                  {t('laporan', 'certTitle')}
+                </h2>
+                <p className="text-[11px] font-medium tracking-wide text-[#b8893a] mt-1">
+                  {t('laporan', 'certNumberPrefix')}: {generateNomorSertifikat(certTarget.p.id, certTarget.p.tanggalSelesai)}
+                </p>
+
+                <p className="text-sm text-gray-500 mt-6">{t('laporan', 'certGivenTo')}</p>
+                <h3
+                  className="mt-1 text-4xl md:text-5xl text-[#1d3f72] leading-tight"
+                  style={{ fontFamily: "'Great Vibes', cursive" }}
+                >
+                  {certTarget.s?.nama}
+                </h3>
+                <div className="w-36 h-px bg-[#c9a449] mx-auto mt-1" />
+                <p className="text-xs text-gray-400 mt-1">NISN {certTarget.s?.nisn} · {certTarget.s?.kelas}</p>
+
+                <p className="text-sm text-gray-600 mt-5">{t('laporan', 'certProgramIntro')}</p>
+                <p className="text-base font-bold text-[#0f2747] uppercase tracking-wide mt-0.5">
+                  {t('laporan', 'certProgramName')}
+                </p>
+
+                <p className="text-sm text-gray-600 mt-3 leading-relaxed max-w-md mx-auto">
+                  {t('laporan', 'certAtCompany')}{' '}
+                  <span className="font-semibold text-gray-800">{certTarget.c?.nama}</span>.{' '}
+                  {t('laporan', 'certDuringInternship')}{' '}
+                  <span className="font-semibold text-gray-800">
+                    {certTarget.match ? `${certTarget.match.kategori} (${certTarget.match.total}%)` : '—'}
+                  </span>
+                  {hitungLamaPkl(certTarget.p.tanggalMulai, certTarget.p.tanggalSelesai) && (
+                    <>
+                      {' '}({t('laporan', 'certDurationPrefix')}{' '}
+                      <span className="font-semibold text-gray-800">
+                        {hitungLamaPkl(certTarget.p.tanggalMulai, certTarget.p.tanggalSelesai)}
+                      </span>)
+                    </>
+                  )}. {t('laporan', 'certIssuedNote')}
+                </p>
+
+                <div className="mx-auto mt-6 w-14 h-14 rounded-full bg-gradient-to-b from-[#f2d27e] to-[#b8893a] flex items-center justify-center shadow-sm">
+                  <Award size={26} className="text-white" />
+                </div>
+
+                <p className="text-xs text-gray-400 mt-6">
+                  {settings.alamatSekolah?.split(',').slice(-1)[0]?.trim()}, {certTarget.p.tanggalSelesai}
+                </p>
+
+                <div className="flex items-start justify-center gap-10 md:gap-16 mt-3 text-sm text-gray-700">
+                  {PENANDATANGAN.map((sig) => (
+                    <div key={sig.jabatan} className="w-36 md:w-44">
+                      {sig.ttd ? (
+                        <img src={sig.ttd} alt={`Tanda tangan ${sig.nama}`} className="h-14 w-auto mx-auto mb-1 select-none" draggable={false} />
+                      ) : (
+                        <div className="h-14" />
+                      )}
+                      <div className="border-t border-gray-300 pt-1">
+                        <p className="font-semibold text-gray-800 text-xs">{sig.nama}</p>
+                        <p className="text-[10px] text-gray-400">{sig.jabatan}</p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
