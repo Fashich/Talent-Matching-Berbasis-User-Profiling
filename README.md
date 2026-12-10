@@ -57,3 +57,15 @@ src/
 - Import data siswa dari Excel.
 - Notifikasi (jurnal baru masuk, penilaian selesai, dsb).
 - Export laporan ke PDF/Excel.
+
+## Tim Pengembang
+
+Capstone Kelompok 1 — Sistem Informasi Unesa
+
+| Nama | Peran |
+|---|---|
+| Ahmad Fashich Azzuhri Ramadhani | Full-Stack Developer & Project Manager |
+| Khusna Tsawabi Abdulloh | Product Development & System Analyst |
+| Viona Amelia Putri | UI/UX Designer & Frontend Developer |
+| Hadiid Yulian | Frontend Developer & Documentation |
+| Rizky Mahdi Hutomo | UI/UX & Pengujian Sistem (QA) |
